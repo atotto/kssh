@@ -39,6 +39,9 @@ var (
 
 	printAuthorizedKey = flag.Bool("authorized_key", false, `print authorized_key (public key)
 You can copy the public key to ~/.ssh/authorized_keys in your home directory on the remote machine.`)
+
+	agentMode   = flag.Bool("agent", false, "Run as ssh-agent. With a command, run it with the agent and exit with its exit code.")
+	agentSocket = flag.String("a", "", "Bind the agent to the unix-domain socket bind_address.")
 )
 
 func main() {
@@ -68,6 +71,19 @@ func main() {
 	if *printAuthorizedKey {
 		fmt.Printf("%s\n", ssh.MarshalAuthorizedKey(s.PublicKey()))
 		return
+	}
+
+	if *agentMode {
+		go func() {
+			<-sig
+			cancel()
+		}()
+		code, err := runAgent(ctx, signer, *agentSocket, flag.Args(), os.Stdout)
+		if err != nil {
+			log.Printf("agent: %s", err)
+			os.Exit(1)
+		}
+		os.Exit(code)
 	}
 
 	if flag.NArg() == 0 {
