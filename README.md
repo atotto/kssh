@@ -1,32 +1,35 @@
-[![kssh](https://snapcraft.io/kssh/badge.svg)](https://snapcraft.io/kssh)
 # SSH client with Google Cloud KMS
 
-debian package:
+kssh logs in with a private key that stays in Google Cloud KMS.
+It works as an SSH client or as ssh-agent.
 
-    $ 
+## install
 
-snap:
+    $ go install github.com/atotto/kssh@latest
 
-    $ snap install kssh --classic
+It needs Go 1.27 or later.
 
-or install:
+## key
 
-    $ go get github.com/atotto/kssh
-
-You can set Google Cloud KMS resource ID:
+Set the Google Cloud KMS resource ID:
 
     $ export KSSH_KEY_PATH=projects/[PROJECT_ID]/locations/[LOCATION]/keyRings/[KEY_RING]/cryptoKeys/[KEY]/cryptoKeyVersions/[VERSION]
 
-Supported Cloud KMS algorithm:
+or give it with `-i`. A path that does not start with `projects` is read as a PKCS#8 PEM private key file.
+
+kssh uses Application Default Credentials, such as `GOOGLE_APPLICATION_CREDENTIALS`.
+`GCLOUD_SERVICE_KEY` can hold a service account key JSON instead.
+
+Supported Cloud KMS algorithms:
 
 - EC_SIGN_P256_SHA256
-
+- PQ_SIGN_ML_DSA_44, PQ_SIGN_ML_DSA_65, PQ_SIGN_ML_DSA_87 (post-quantum, see below)
 
 ## authorized_key
 
 Print public key:
 
-    $ kssh --authorized_key
+    $ kssh -authorized_key
     ecdsa-sha2-nistp256 AAAAzzz
 
 You can copy the public key to ~/.ssh/authorized_keys in your home directory on the remote machine.
@@ -34,6 +37,9 @@ You can copy the public key to ~/.ssh/authorized_keys in your home directory on 
 ## ssh login
 
     $ kssh username@hostname
+
+kssh checks the host key with `~/.ssh/known_hosts` (or the file given by `-known_hosts`).
+Add the host key first, for example by logging in once with ssh.
 
 ## ssh-agent
 
@@ -55,6 +61,13 @@ A command always gets a socket in a new temporary directory.
 
 `ssh-add` works as with ssh-agent: `ssh-add -D` removes the Cloud KMS key from the agent until it restarts.
 
+## post-quantum cryptography
+
+- Key exchange: `kssh username@hostname` uses `mlkem768x25519-sha256` first. It works with OpenSSH 9.9 or later on the server.
+  With ssh-agent, the key exchange is done by ssh, not by kssh.
+- Signature: ML-DSA keys are used as `ssh-mldsa-44`, `ssh-mldsa-65` and `ssh-mldsa-87` of [draft-sfluhrer-ssh-mldsa](https://datatracker.ietf.org/doc/html/draft-sfluhrer-ssh-mldsa).
+  OpenSSH releases do not support them yet, so they work only with servers that implement the draft, such as ones built with golang.org/x/crypto/ssh.
+
 ## usage
 
-    $ kssh --help
+    $ kssh -help
