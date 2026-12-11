@@ -46,7 +46,7 @@ Add the host key first, for example by logging in once with ssh.
 Run a command with the agent. The agent stops when the command exits:
 
     $ kssh -agent git push
-    $ kssh -agent -- ssh -A username@hostname
+    $ kssh -agent -- ssh username@hostname
 
 Or start the agent and set the environment variables in another shell:
 
@@ -60,6 +60,10 @@ It listens on the socket given by `-a`, or `$XDG_RUNTIME_DIR/kssh-agent.sock`, o
 A command always gets a socket in a new temporary directory.
 
 `ssh-add` works as with ssh-agent: `ssh-add -D` removes the Cloud KMS key from the agent until it restarts.
+
+Do not forward the agent (`ssh -A`) to hosts you do not trust.
+While you are connected, root on the remote host can sign with the Cloud KMS key.
+kssh does not support the destination constraints of `ssh-add -h`, nor confirmation with `ssh-add -c`.
 
 ## post-quantum cryptography
 
