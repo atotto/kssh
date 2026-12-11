@@ -104,19 +104,27 @@ func main() {
 		hostname = ss[1]
 	}
 
+	done := make(chan error, 1)
 	go func() {
-		if err := run(ctx, s, *username, hostname, *port, *knownHosts); err != nil {
-			log.Print(err)
-		}
-		fmt.Printf("Connection to %s closed.\n", hostname)
-		cancel()
+		done <- run(ctx, s, *username, hostname, *port, *knownHosts)
 	}()
 
+	// Wait for run to return even on a signal, so that it restores the terminal.
 	select {
 	case <-sig:
 		cancel()
-	case <-ctx.Done():
+		err = <-done
+	case err = <-done:
 	}
+
+	code := exitCode(err)
+	var exitErr *ssh.ExitError
+	if err == nil || errors.As(err, &exitErr) {
+		fmt.Printf("Connection to %s closed.\n", hostname)
+	} else {
+		log.Print(err)
+	}
+	os.Exit(code)
 }
 
 func loadSigner(ctx context.Context, path string) (crypto.Signer, error) {

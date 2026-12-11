@@ -153,11 +153,20 @@ func shell(conn *ssh.Client) error {
 	}
 
 	if err := session.Wait(); err != nil {
-		var e *ssh.ExitError
-		if errors.As(err, &e) && e.ExitStatus() == 130 {
-			return nil
-		}
-		return fmt.Errorf("ssh: %s", err)
+		return fmt.Errorf("ssh: %w", err)
 	}
 	return nil
+}
+
+// exitCode returns the exit status for the result of run in the same way
+// as ssh: the status of the remote shell, or 255 when kssh itself fails.
+func exitCode(err error) int {
+	if err == nil {
+		return 0
+	}
+	var e *ssh.ExitError
+	if errors.As(err, &e) {
+		return e.ExitStatus()
+	}
+	return 255
 }

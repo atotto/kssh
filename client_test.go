@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -56,12 +57,40 @@ func startServer(t *testing.T, userKey ssh.PublicKey, hostKeys []ssh.Signer, kex
 				defer conn.Close()
 				go ssh.DiscardRequests(reqs)
 				for ch := range chans {
-					ch.Reject(ssh.Prohibited, "no channels")
+					go serveSession(ch)
 				}
 			}()
 		}
 	}()
 	return &testServer{addr: l.Addr().String()}
+}
+
+// serveSession runs "exit N" requested by exec and returns the status N.
+func serveSession(newCh ssh.NewChannel) {
+	if newCh.ChannelType() != "session" {
+		newCh.Reject(ssh.UnknownChannelType, "only session")
+		return
+	}
+	ch, reqs, err := newCh.Accept()
+	if err != nil {
+		return
+	}
+	defer ch.Close()
+	for req := range reqs {
+		var exec struct{ Command string }
+		var status uint32
+		if req.Type != "exec" || ssh.Unmarshal(req.Payload, &exec) != nil {
+			req.Reply(false, nil)
+			continue
+		}
+		if _, err := fmt.Sscanf(exec.Command, "exit %d", &status); err != nil {
+			req.Reply(false, nil)
+			continue
+		}
+		req.Reply(true, nil)
+		ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{status}))
+		return
+	}
 }
 
 func newHostKey(t *testing.T) ssh.Signer {
@@ -163,6 +192,49 @@ func TestDialAsksForTheKnownHostKeyType(t *testing.T) {
 				t.Fatalf("server with several host keys was refused: %s", err)
 			}
 			conn.Close()
+		})
+	}
+}
+
+func TestExitCodeFollowsSSH(t *testing.T) {
+	user := newECDSASigner(t)
+	host := newHostKey(t)
+	srv := startServer(t, user.PublicKey(), []ssh.Signer{host}, nil)
+	knownHosts := writeKnownHosts(t, srv.addr, host.PublicKey())
+
+	remote := func(cmd string) error {
+		conn, err := dial(user, "alice", srv.addr, knownHosts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		session, err := conn.NewSession()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer session.Close()
+		// shell wraps the error of the session in the same way.
+		if err := session.Run(cmd); err != nil {
+			return fmt.Errorf("ssh: %w", err)
+		}
+		return nil
+	}
+	_, dialErr := dial(user, "alice", srv.addr, writeKnownHosts(t, srv.addr))
+
+	for _, tt := range []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"remote shell exits with 0", remote("exit 0"), 0},
+		{"remote shell exits with 3", remote("exit 3"), 3},
+		{"remote shell exits with 130", remote("exit 130"), 130},
+		{"kssh cannot connect", dialErr, 255},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := exitCode(tt.err); got != tt.want {
+				t.Errorf("exit code = %d, want %d (err: %v)", got, tt.want, tt.err)
+			}
 		})
 	}
 }
