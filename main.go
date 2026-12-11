@@ -176,6 +176,9 @@ func loadSigner(ctx context.Context, path string) (crypto.Signer, error) {
 		if keyPath := os.Getenv("GOOGLE_APPLICATION_CREDENTIALS"); keyPath != "" {
 			opts = []option.ClientOption{option.WithCredentialsFile(keyPath)}
 		}
+		if credJson := os.Getenv("GCLOUD_SERVICE_KEY"); credJson != "" {
+			opts = []option.ClientOption{option.WithCredentialsJSON([]byte(credJson))}
+		}
 		client, err := kms.NewKeyManagementClient(ctx, opts...)
 		if err != nil {
 			return nil, err
