@@ -15,13 +15,21 @@ import (
 	"golang.org/x/term"
 )
 
-func run(ctx context.Context, signer ssh.Signer, user, host string, port int, knownHostsPath string) error {
+// pqKexAlgos are the post-quantum key exchange algorithms. They are hybrid
+// with a classical one, as SSH defines no pure post-quantum key exchange.
+var pqKexAlgos = []string{ssh.KeyExchangeMLKEM768X25519}
+
+func run(ctx context.Context, signer ssh.Signer, user, host string, port int, knownHostsPath string, pqKex bool) error {
 	hostport := net.JoinHostPort(host, strconv.Itoa(port))
-	conn, err := dial(signer, user, hostport, knownHostsPath)
+	conn, err := dial(signer, user, hostport, knownHostsPath, pqKex)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
+
+	if w := kexWarning(conn); w != "" {
+		fmt.Fprintln(os.Stderr, w)
+	}
 
 	go func() {
 		<-ctx.Done()
@@ -33,7 +41,8 @@ func run(ctx context.Context, signer ssh.Signer, user, host string, port int, kn
 
 // dial connects to hostport and authenticates with signer.
 // The host key must be in the known_hosts file at knownHostsPath.
-func dial(signer ssh.Signer, user, hostport, knownHostsPath string) (*ssh.Client, error) {
+// With pqKex, it uses only post-quantum key exchange algorithms.
+func dial(signer ssh.Signer, user, hostport, knownHostsPath string, pqKex bool) (*ssh.Client, error) {
 	hostKeyCallback, hostKeyAlgos, err := hostKeyConfig(knownHostsPath, hostport)
 	if err != nil {
 		return nil, err
@@ -48,6 +57,9 @@ func dial(signer ssh.Signer, user, hostport, knownHostsPath string) (*ssh.Client
 		HostKeyCallback:   hostKeyCallback,
 		HostKeyAlgorithms: hostKeyAlgos,
 	}
+	if pqKex {
+		config.KeyExchanges = pqKexAlgos
+	}
 
 	conn, err := ssh.Dial("tcp", hostport, config)
 	if err != nil {
@@ -55,9 +67,27 @@ func dial(signer ssh.Signer, user, hostport, knownHostsPath string) (*ssh.Client
 		if errors.As(err, &keyErr) && len(keyErr.Want) == 0 {
 			return nil, fmt.Errorf("cannot connect %v: host key is not in %s; add it with ssh-keyscan or ssh: %v", hostport, knownHostsPath, err)
 		}
+		var negErr *ssh.AlgorithmNegotiationError
+		if pqKex && errors.As(err, &negErr) && negErr.What == "key exchange" {
+			return nil, fmt.Errorf("cannot connect %v: the server does not support post-quantum key exchange: %v", hostport, err)
+		}
 		return nil, fmt.Errorf("cannot connect %v: %v", hostport, err)
 	}
 	return conn, nil
+}
+
+// kexWarning returns a warning when conn did not use a post-quantum key
+// exchange, or "" when it did.
+func kexWarning(conn *ssh.Client) string {
+	m, ok := conn.Conn.(ssh.AlgorithmsConnMetadata)
+	if !ok {
+		return ""
+	}
+	kex := m.Algorithms().KeyExchange
+	if slices.Contains(pqKexAlgos, kex) {
+		return ""
+	}
+	return fmt.Sprintf("warning: key exchange %s is not post-quantum; the session could be recorded and decrypted later. Use -pq-kex to refuse such servers.", kex)
 }
 
 // hostKeyConfig returns a callback that checks host keys against the

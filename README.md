@@ -64,6 +64,12 @@ A command always gets a socket in a new temporary directory.
 ## post-quantum cryptography
 
 - Key exchange: `kssh username@hostname` uses `mlkem768x25519-sha256` first. It works with OpenSSH 9.9 or later on the server.
+  It is a hybrid of ML-KEM and X25519, and is safe while either of them is.
+  When the server does not support it, kssh connects with a classical key exchange and prints a warning.
+  With `-pq-kex`, kssh refuses such servers instead:
+
+      $ kssh -pq-kex username@hostname
+
   With ssh-agent, the key exchange is done by ssh, not by kssh.
 - Signature: ML-DSA keys are used as `ssh-mldsa-44`, `ssh-mldsa-65` and `ssh-mldsa-87` of [draft-sfluhrer-ssh-mldsa](https://datatracker.ietf.org/doc/html/draft-sfluhrer-ssh-mldsa).
   OpenSSH releases do not support them yet, so they work only with servers that implement the draft, such as ones built with golang.org/x/crypto/ssh.

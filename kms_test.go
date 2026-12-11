@@ -130,7 +130,7 @@ func TestKMSKeys(t *testing.T) {
 				srv := startServer(t, signer.PublicKey(), []ssh.Signer{host}, []string{ssh.KeyExchangeMLKEM768X25519})
 				knownHosts := writeKnownHosts(t, srv.addr, host.PublicKey())
 
-				conn, err := dial(signer, "alice", srv.addr, knownHosts)
+				conn, err := dial(signer, "alice", srv.addr, knownHosts, false)
 				if err != nil {
 					t.Fatal(err)
 				}

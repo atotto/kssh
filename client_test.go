@@ -123,24 +123,63 @@ func TestDialLogsInToKnownHost(t *testing.T) {
 	srv := startServer(t, user.PublicKey(), []ssh.Signer{host}, nil)
 	knownHosts := writeKnownHosts(t, srv.addr, host.PublicKey())
 
-	conn, err := dial(user, "alice", srv.addr, knownHosts)
+	conn, err := dial(user, "alice", srv.addr, knownHosts, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	conn.Close()
 }
 
-func TestDialUsesMLKEMKeyExchange(t *testing.T) {
+func TestDialKeyExchange(t *testing.T) {
 	user := newECDSASigner(t)
 	host := newHostKey(t)
-	srv := startServer(t, user.PublicKey(), []ssh.Signer{host}, []string{ssh.KeyExchangeMLKEM768X25519})
-	knownHosts := writeKnownHosts(t, srv.addr, host.PublicKey())
+	classicKex := []string{ssh.KeyExchangeCurve25519}
 
-	conn, err := dial(user, "alice", srv.addr, knownHosts)
-	if err != nil {
-		t.Fatalf("server that offers only %s refused the client: %s", ssh.KeyExchangeMLKEM768X25519, err)
+	for _, tt := range []struct {
+		name        string
+		serverKex   []string
+		pqKex       bool
+		wantKex     string
+		wantWarning bool
+		wantErr     string
+	}{
+		{"uses ML-KEM with a server that supports it", nil, false, ssh.KeyExchangeMLKEM768X25519, false, ""},
+		{"warns with a server without post-quantum key exchange", classicKex, false, ssh.KeyExchangeCurve25519, true, ""},
+		{"-pq-kex logs in to a server with ML-KEM", nil, true, ssh.KeyExchangeMLKEM768X25519, false, ""},
+		{"-pq-kex refuses a server without post-quantum key exchange", classicKex, true, "", false, "does not support post-quantum key exchange"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := startServer(t, user.PublicKey(), []ssh.Signer{host}, tt.serverKex)
+			knownHosts := writeKnownHosts(t, srv.addr, host.PublicKey())
+
+			conn, err := dial(user, "alice", srv.addr, knownHosts, tt.pqKex)
+			if tt.wantErr != "" {
+				if err == nil {
+					conn.Close()
+					t.Fatal("connected")
+				}
+				if !strings.Contains(err.Error(), tt.wantErr) {
+					t.Errorf("error = %q, want it to contain %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+
+			if got := conn.Conn.(ssh.AlgorithmsConnMetadata).Algorithms().KeyExchange; got != tt.wantKex {
+				t.Errorf("key exchange = %s, want %s", got, tt.wantKex)
+			}
+			w := kexWarning(conn)
+			if tt.wantWarning && !strings.Contains(w, tt.wantKex) {
+				t.Errorf("warning = %q, want one that names %s", w, tt.wantKex)
+			}
+			if !tt.wantWarning && w != "" {
+				t.Errorf("unexpected warning: %q", w)
+			}
+		})
 	}
-	conn.Close()
 }
 
 func TestDialRefusesUnknownHost(t *testing.T) {
@@ -148,7 +187,7 @@ func TestDialRefusesUnknownHost(t *testing.T) {
 	srv := startServer(t, user.PublicKey(), []ssh.Signer{newHostKey(t)}, nil)
 	knownHosts := writeKnownHosts(t, srv.addr)
 
-	_, err := dial(user, "alice", srv.addr, knownHosts)
+	_, err := dial(user, "alice", srv.addr, knownHosts, false)
 	if err == nil {
 		t.Fatal("connected to a host that is not in known_hosts")
 	}
@@ -162,7 +201,7 @@ func TestDialRefusesChangedHostKey(t *testing.T) {
 	srv := startServer(t, user.PublicKey(), []ssh.Signer{newHostKey(t)}, nil)
 	knownHosts := writeKnownHosts(t, srv.addr, newHostKey(t).PublicKey())
 
-	if _, err := dial(user, "alice", srv.addr, knownHosts); err == nil {
+	if _, err := dial(user, "alice", srv.addr, knownHosts, false); err == nil {
 		t.Fatal("connected to a host whose key differs from known_hosts")
 	}
 }
@@ -187,7 +226,7 @@ func TestDialAsksForTheKnownHostKeyType(t *testing.T) {
 			srv := startServer(t, user.PublicKey(), hostKeys, nil)
 			knownHosts := writeKnownHosts(t, srv.addr, tt.known.PublicKey())
 
-			conn, err := dial(user, "alice", srv.addr, knownHosts)
+			conn, err := dial(user, "alice", srv.addr, knownHosts, false)
 			if err != nil {
 				t.Fatalf("server with several host keys was refused: %s", err)
 			}
@@ -203,7 +242,7 @@ func TestExitCodeFollowsSSH(t *testing.T) {
 	knownHosts := writeKnownHosts(t, srv.addr, host.PublicKey())
 
 	remote := func(cmd string) error {
-		conn, err := dial(user, "alice", srv.addr, knownHosts)
+		conn, err := dial(user, "alice", srv.addr, knownHosts, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -219,7 +258,7 @@ func TestExitCodeFollowsSSH(t *testing.T) {
 		}
 		return nil
 	}
-	_, dialErr := dial(user, "alice", srv.addr, writeKnownHosts(t, srv.addr))
+	_, dialErr := dial(user, "alice", srv.addr, writeKnownHosts(t, srv.addr), false)
 
 	for _, tt := range []struct {
 		name string

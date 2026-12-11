@@ -43,6 +43,7 @@ var (
 	port       = flag.Int("p", 22, "Port to connect to on the remote host.")
 	key        = flag.String("i", kmsKeyPath, "Selects a Google Cloud KMS resource ID or a PKCS#8 private key file.")
 	knownHosts = flag.String("known_hosts", defaultKnownHosts, "Verifies the host key with this known_hosts file.")
+	pqKex      = flag.Bool("pq-kex", false, "Uses only post-quantum (hybrid) key exchange, and refuses servers without it.")
 
 	printAuthorizedKey = flag.Bool("authorized_key", false, `print authorized_key (public key)
 You can copy the public key to ~/.ssh/authorized_keys in your home directory on the remote machine.`)
@@ -106,7 +107,7 @@ func main() {
 
 	done := make(chan error, 1)
 	go func() {
-		done <- run(ctx, s, *username, hostname, *port, *knownHosts)
+		done <- run(ctx, s, *username, hostname, *port, *knownHosts, *pqKex)
 	}()
 
 	// Wait for run to return even on a signal, so that it restores the terminal.
