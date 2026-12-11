@@ -4,27 +4,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
+	"slices"
+	"strconv"
 	"time"
 
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/knownhosts"
 	"golang.org/x/term"
 )
 
-func run(ctx context.Context, signer ssh.Signer, user, host string, port int) error {
-	config := &ssh.ClientConfig{
-		User: user,
-		Auth: []ssh.AuthMethod{
-			ssh.PublicKeys(signer),
-		},
-		Timeout:         5 * time.Second,
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
-	}
-
-	hostport := fmt.Sprintf("%s:%d", host, port)
-	conn, err := ssh.Dial("tcp", hostport, config)
+func run(ctx context.Context, signer ssh.Signer, user, host string, port int, knownHostsPath string) error {
+	hostport := net.JoinHostPort(host, strconv.Itoa(port))
+	conn, err := dial(signer, user, hostport, knownHostsPath)
 	if err != nil {
-		return fmt.Errorf("cannot connect %v: %v", hostport, err)
+		return err
 	}
 	defer conn.Close()
 
@@ -35,6 +30,85 @@ func run(ctx context.Context, signer ssh.Signer, user, host string, port int) er
 
 	return shell(conn)
 }
+
+// dial connects to hostport and authenticates with signer.
+// The host key must be in the known_hosts file at knownHostsPath.
+func dial(signer ssh.Signer, user, hostport, knownHostsPath string) (*ssh.Client, error) {
+	hostKeyCallback, hostKeyAlgos, err := hostKeyConfig(knownHostsPath, hostport)
+	if err != nil {
+		return nil, err
+	}
+
+	config := &ssh.ClientConfig{
+		User: user,
+		Auth: []ssh.AuthMethod{
+			ssh.PublicKeys(signer),
+		},
+		Timeout:           5 * time.Second,
+		HostKeyCallback:   hostKeyCallback,
+		HostKeyAlgorithms: hostKeyAlgos,
+	}
+
+	conn, err := ssh.Dial("tcp", hostport, config)
+	if err != nil {
+		var keyErr *knownhosts.KeyError
+		if errors.As(err, &keyErr) && len(keyErr.Want) == 0 {
+			return nil, fmt.Errorf("cannot connect %v: host key is not in %s; add it with ssh-keyscan or ssh: %v", hostport, knownHostsPath, err)
+		}
+		return nil, fmt.Errorf("cannot connect %v: %v", hostport, err)
+	}
+	return conn, nil
+}
+
+// hostKeyConfig returns a callback that checks host keys against the
+// known_hosts file, and the host key algorithms of the keys known for
+// hostport. Asking the server for those algorithms first keeps it from
+// presenting another type of host key that the file does not have.
+func hostKeyConfig(path, hostport string) (ssh.HostKeyCallback, []string, error) {
+	if path == "" {
+		return nil, nil, errors.New("known_hosts file is not set")
+	}
+	callback, err := knownhosts.New(path)
+	if err != nil {
+		return nil, nil, fmt.Errorf("known_hosts: %v", err)
+	}
+
+	// knownhosts has no lookup API; checking a key that matches no line
+	// returns the known keys for the host in KeyError.Want.
+	var keyErr *knownhosts.KeyError
+	if err := callback(hostport, stringAddr(hostport), probeKey{}); !errors.As(err, &keyErr) {
+		return callback, nil, nil
+	}
+
+	var algos []string
+	for _, k := range keyErr.Want {
+		for _, algo := range hostKeyAlgorithms(k.Key.Type()) {
+			if !slices.Contains(algos, algo) {
+				algos = append(algos, algo)
+			}
+		}
+	}
+	return callback, algos, nil
+}
+
+func hostKeyAlgorithms(keyType string) []string {
+	if keyType == ssh.KeyAlgoRSA {
+		return []string{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256}
+	}
+	return []string{keyType}
+}
+
+type stringAddr string
+
+func (a stringAddr) Network() string { return "tcp" }
+func (a stringAddr) String() string  { return string(a) }
+
+// probeKey is a public key that never matches a known_hosts line.
+type probeKey struct{}
+
+func (probeKey) Type() string                        { return "kssh-probe" }
+func (probeKey) Marshal() []byte                     { return []byte("kssh-probe") }
+func (probeKey) Verify([]byte, *ssh.Signature) error { return errors.New("probe key") }
 
 // shell opens an interactive shell on conn with the local terminal.
 func shell(conn *ssh.Client) error {

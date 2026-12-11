@@ -1,0 +1,168 @@
+package main
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/knownhosts"
+)
+
+type testServer struct {
+	addr string
+}
+
+// startServer runs an SSH server that accepts userKey and offers hostKeys.
+// kexAlgos limits the key exchange algorithms when it is not empty.
+func startServer(t *testing.T, userKey ssh.PublicKey, hostKeys []ssh.Signer, kexAlgos []string) *testServer {
+	t.Helper()
+	config := &ssh.ServerConfig{
+		PublicKeyCallback: func(_ ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
+			if bytes.Equal(key.Marshal(), userKey.Marshal()) {
+				return nil, nil
+			}
+			return nil, os.ErrPermission
+		},
+	}
+	config.KeyExchanges = kexAlgos
+	for _, k := range hostKeys {
+		config.AddHostKey(k)
+	}
+
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				conn, chans, reqs, err := ssh.NewServerConn(c, config)
+				if err != nil {
+					return
+				}
+				defer conn.Close()
+				go ssh.DiscardRequests(reqs)
+				for ch := range chans {
+					ch.Reject(ssh.Prohibited, "no channels")
+				}
+			}()
+		}
+	}()
+	return &testServer{addr: l.Addr().String()}
+}
+
+func newHostKey(t *testing.T) ssh.Signer {
+	t.Helper()
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return newTestSigner(t, key)
+}
+
+// writeKnownHosts writes a known_hosts file that has keys for addr.
+func writeKnownHosts(t *testing.T, addr string, keys ...ssh.PublicKey) string {
+	t.Helper()
+	var b strings.Builder
+	for _, k := range keys {
+		b.WriteString(knownhosts.Line([]string{knownhosts.Normalize(addr)}, k))
+		b.WriteString("\n")
+	}
+	path := filepath.Join(t.TempDir(), "known_hosts")
+	if err := os.WriteFile(path, []byte(b.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestDialLogsInToKnownHost(t *testing.T) {
+	user := newECDSASigner(t)
+	host := newHostKey(t)
+	srv := startServer(t, user.PublicKey(), []ssh.Signer{host}, nil)
+	knownHosts := writeKnownHosts(t, srv.addr, host.PublicKey())
+
+	conn, err := dial(user, "alice", srv.addr, knownHosts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.Close()
+}
+
+func TestDialUsesMLKEMKeyExchange(t *testing.T) {
+	user := newECDSASigner(t)
+	host := newHostKey(t)
+	srv := startServer(t, user.PublicKey(), []ssh.Signer{host}, []string{ssh.KeyExchangeMLKEM768X25519})
+	knownHosts := writeKnownHosts(t, srv.addr, host.PublicKey())
+
+	conn, err := dial(user, "alice", srv.addr, knownHosts)
+	if err != nil {
+		t.Fatalf("server that offers only %s refused the client: %s", ssh.KeyExchangeMLKEM768X25519, err)
+	}
+	conn.Close()
+}
+
+func TestDialRefusesUnknownHost(t *testing.T) {
+	user := newECDSASigner(t)
+	srv := startServer(t, user.PublicKey(), []ssh.Signer{newHostKey(t)}, nil)
+	knownHosts := writeKnownHosts(t, srv.addr)
+
+	_, err := dial(user, "alice", srv.addr, knownHosts)
+	if err == nil {
+		t.Fatal("connected to a host that is not in known_hosts")
+	}
+	if !strings.Contains(err.Error(), "not in "+knownHosts) {
+		t.Errorf("error does not tell that the host is unknown: %s", err)
+	}
+}
+
+func TestDialRefusesChangedHostKey(t *testing.T) {
+	user := newECDSASigner(t)
+	srv := startServer(t, user.PublicKey(), []ssh.Signer{newHostKey(t)}, nil)
+	knownHosts := writeKnownHosts(t, srv.addr, newHostKey(t).PublicKey())
+
+	if _, err := dial(user, "alice", srv.addr, knownHosts); err == nil {
+		t.Fatal("connected to a host whose key differs from known_hosts")
+	}
+}
+
+func TestDialAsksForTheKnownHostKeyType(t *testing.T) {
+	user := newECDSASigner(t)
+	ed := newHostKey(t)
+	for _, tt := range []struct {
+		name  string
+		known ssh.Signer
+	}{
+		{"ecdsa", newECDSASigner(t)},
+		{"rsa", newRSASigner(t)},
+		{"ed25519", ed},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// AddHostKey replaces a key of the same type, so the known key goes last.
+			hostKeys := []ssh.Signer{ed, newECDSASigner(t), newRSASigner(t)}
+			if tt.known != ed {
+				hostKeys = append(hostKeys, tt.known)
+			}
+			srv := startServer(t, user.PublicKey(), hostKeys, nil)
+			knownHosts := writeKnownHosts(t, srv.addr, tt.known.PublicKey())
+
+			conn, err := dial(user, "alice", srv.addr, knownHosts)
+			if err != nil {
+				t.Fatalf("server with several host keys was refused: %s", err)
+			}
+			conn.Close()
+		})
+	}
+}

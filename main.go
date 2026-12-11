@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"os/user"
+	"path/filepath"
 	"strings"
 	"syscall"
 
@@ -29,10 +30,19 @@ var defaultUsername = func() string {
 	return cu.Username
 }()
 
+var defaultKnownHosts = func() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".ssh", "known_hosts")
+}()
+
 var (
-	username = flag.String("l", defaultUsername, "Specifies the user to log in as on the remote machine.")
-	port     = flag.Int("p", 22, "Port to connect to on the remote host.")
-	key      = flag.String("i", kmsKeyPath, "Selects a Google Cloud KMS resource ID or a PKCS#8 private key file.")
+	username   = flag.String("l", defaultUsername, "Specifies the user to log in as on the remote machine.")
+	port       = flag.Int("p", 22, "Port to connect to on the remote host.")
+	key        = flag.String("i", kmsKeyPath, "Selects a Google Cloud KMS resource ID or a PKCS#8 private key file.")
+	knownHosts = flag.String("known_hosts", defaultKnownHosts, "Verifies the host key with this known_hosts file.")
 
 	printAuthorizedKey = flag.Bool("authorized_key", false, `print authorized_key (public key)
 You can copy the public key to ~/.ssh/authorized_keys in your home directory on the remote machine.`)
@@ -95,7 +105,7 @@ func main() {
 	}
 
 	go func() {
-		if err := run(ctx, s, *username, hostname, *port); err != nil {
+		if err := run(ctx, s, *username, hostname, *port, *knownHosts); err != nil {
 			log.Print(err)
 		}
 		fmt.Printf("Connection to %s closed.\n", hostname)
