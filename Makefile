@@ -1,10 +1,9 @@
+.PHONY: build deb
 
-build/kssh:
-	go build -o build/kssh
-
-build: build/kssh
+build:
 	@mkdir -p build
+	go build -o build/kssh .
 
-deb:
+deb: build
 	@rm -rf pkg-build
 	go-bin-deb generate --arch $(shell go env GOARCH)
