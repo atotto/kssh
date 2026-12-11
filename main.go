@@ -127,11 +127,7 @@ func loadSigner(ctx context.Context, path string) (crypto.Signer, error) {
 		if credJson := os.Getenv("GCLOUD_SERVICE_KEY"); credJson != "" {
 			opts = append(opts, option.WithAuthCredentialsJSON(option.ServiceAccount, []byte(credJson)))
 		}
-		client, err := kms.NewKeyManagementClient(ctx, opts...)
-		if err != nil {
-			return nil, err
-		}
-		return cloudkms.NewSigner(client, path)
+		return newKMSSigner(ctx, path, opts...)
 	}
 
 	buf, err := os.ReadFile(path)
@@ -139,6 +135,15 @@ func loadSigner(ctx context.Context, path string) (crypto.Signer, error) {
 		return nil, err
 	}
 	return parsePKCS8Signer(buf)
+}
+
+// newKMSSigner returns a signer for the Cloud KMS key version at path.
+func newKMSSigner(ctx context.Context, path string, opts ...option.ClientOption) (crypto.Signer, error) {
+	client, err := kms.NewKeyManagementClient(ctx, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return cloudkms.NewSigner(client, path)
 }
 
 // parsePKCS8Signer parses a PEM encoded PKCS#8 private key.
