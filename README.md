@@ -1,4 +1,15 @@
+[![kssh](https://snapcraft.io/kssh/badge.svg)](https://snapcraft.io/kssh)
 # SSH client with Google Cloud KMS
+
+debian package:
+
+    $ 
+
+snap:
+
+    $ snap install kssh --classic
+
+or install:
 
     $ go get github.com/atotto/kssh
 
