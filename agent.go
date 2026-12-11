@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"golang.org/x/crypto/ssh/agent"
@@ -68,7 +69,7 @@ func runAgent(ctx context.Context, signer crypto.Signer, socket string, args []s
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = stdout
 	cmd.Stderr = os.Stderr
-	cmd.Env = append(os.Environ(),
+	cmd.Env = append(commandEnv(os.Environ()),
 		"SSH_AUTH_SOCK="+socket,
 		fmt.Sprintf("SSH_AGENT_PID=%d", pid),
 	)
@@ -94,6 +95,18 @@ func runAgent(ctx context.Context, signer crypto.Signer, socket string, args []s
 		log.Printf("agent: %s", serr)
 	}
 	return commandExitCode(err)
+}
+
+// commandEnv returns env without the service account key, which can call
+// Cloud KMS by itself.
+func commandEnv(env []string) []string {
+	var out []string
+	for _, kv := range env {
+		if !strings.HasPrefix(kv, "GCLOUD_SERVICE_KEY=") {
+			out = append(out, kv)
+		}
+	}
+	return out
 }
 
 // commandExitCode returns the exit code of a command in the same way as a shell.

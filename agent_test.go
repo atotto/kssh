@@ -234,6 +234,19 @@ func TestAgentGivesEachCommandItsOwnSocket(t *testing.T) {
 	}
 }
 
+func TestAgentHidesServiceAccountKeyFromCommand(t *testing.T) {
+	t.Setenv("GCLOUD_SERVICE_KEY", `{"type":"service_account"}`)
+
+	code, err := runAgent(context.Background(), newECDSAKey(t), filepath.Join(t.TempDir(), "agent.sock"),
+		[]string{"sh", "-c", `test -z "${GCLOUD_SERVICE_KEY+set}"`}, &bytes.Buffer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code != 0 {
+		t.Error("command got GCLOUD_SERVICE_KEY")
+	}
+}
+
 func TestAgentStopsCommandWhenCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(100*time.Millisecond, cancel)
