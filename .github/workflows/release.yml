@@ -1,0 +1,80 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The latest patch release, not the go line of go.mod: the standard
+      # library gets security fixes in patch releases.
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          check-latest: true
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: Install staticcheck
+        run: go install honnef.co/go/tools/cmd/staticcheck@latest
+
+      - name: staticcheck
+        run: staticcheck ./...
+
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@latest
+
+      - name: govulncheck
+        run: govulncheck ./...
+
+      - name: go test
+        run: go test -v ./...
+
+      - name: Install Debian package build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes fakeroot lintian
+
+      - name: Install go-bin-deb
+        env:
+          GO_BIN_DEB_SHA256: 341a04bf2b1e69c9f1df8f10a58e6e124524d300e403679388108d161c198cc7
+          GO_BIN_DEB_URL: https://github.com/groove-x/go-bin-deb/releases/download/0.0.19%2Bgx12/go-bin-deb-linux-amd64
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl --fail --location --silent --show-error \
+            --output "$RUNNER_TEMP/bin/go-bin-deb" "$GO_BIN_DEB_URL"
+          echo "$GO_BIN_DEB_SHA256  $RUNNER_TEMP/bin/go-bin-deb" | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/bin/go-bin-deb"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Build Debian packages
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=${TAG#v}
+          for target in arm64:arm64: armhf:arm:7 amd64:amd64:; do
+            IFS=: read -r arch goarch goarm <<< "$target"
+            CGO_ENABLED=0 GOOS=linux GOARCH=$goarch GOARM=$goarm \
+              go build -trimpath -ldflags='-s -w' -o build/kssh .
+            go-bin-deb generate --file deb.json --version "$version" --arch "$arch" \
+              --wd "$RUNNER_TEMP/kssh-$arch" --output .
+          done
+          go-bin-deb generate --file service/deb.json --version "$version" --arch all \
+            --wd "$RUNNER_TEMP/kssh-agent" --output .
+
+      - name: Create GitHub Release
+        run: gh release create "$GITHUB_REF_NAME" kssh_*.deb kssh-agent_*.deb --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

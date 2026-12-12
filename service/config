@@ -1,0 +1,7 @@
+# kssh config: ~/.config/kssh/config ($XDG_CONFIG_HOME/kssh/config)
+#
+# -i and KSSH_KEY_PATH take precedence over this file.
+# Credentials do not go here: kssh uses Application Default Credentials,
+# for example from `gcloud auth application-default login`.
+
+key projects/[PROJECT_ID]/locations/[LOCATION]/keyRings/[KEY_RING]/cryptoKeys/[KEY]/cryptoKeyVersions/[VERSION]

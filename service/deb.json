@@ -1,0 +1,40 @@
+{
+  "name": "kssh-agent",
+  "maintainer": "Ato Araki (@atotto)",
+  "description": "systemd user service to run kssh as ssh-agent",
+  "changelog-cmd": "git log --pretty='format:%cd %h %s %d [%an]' --date=iso --merges",
+  "homepage": "https://github.com/atotto/kssh",
+  "section": "net",
+  "priority": "optional",
+  "depends": [
+    "kssh"
+  ],
+  "files": [
+    {
+      "from": "service/kssh-agent.service",
+      "to": "/usr/lib/systemd/user/",
+      "base": "service/",
+      "fperm": "0644"
+    },
+    {
+      "from": "service/config",
+      "to": "/usr/share/doc/kssh-agent/examples/",
+      "base": "service/",
+      "fperm": "0644"
+    },
+    {
+      "from": "service/ssh_config",
+      "to": "/usr/share/doc/kssh-agent/examples/",
+      "base": "service/",
+      "fperm": "0644"
+    }
+  ],
+  "copyrights": [
+    {
+      "files": "*",
+      "copyright": "Copyright (c) 2019 Ato Araki",
+      "license": "MIT",
+      "file": "LICENSE"
+    }
+  ]
+}

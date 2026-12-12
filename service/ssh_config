@@ -1,0 +1,5 @@
+# Use the kssh agent for some hosts. Add this to ~/.ssh/config.
+# ssh, scp, sftp and git then sign with the Cloud KMS key for these hosts.
+
+Host prod-*
+    IdentityAgent ${XDG_RUNTIME_DIR}/kssh-agent.sock

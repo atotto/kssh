@@ -1,0 +1,25 @@
+# Run kssh as ssh-agent with a systemd user service.
+#
+# Write the key in ~/.config/kssh/config first: see
+# /usr/share/doc/kssh-agent/examples/config. Then:
+#
+#   systemctl --user enable --now kssh-agent
+#
+# The agent listens on $XDG_RUNTIME_DIR/kssh-agent.sock.
+
+[Unit]
+Description=kssh agent with a key in Google Cloud KMS
+# Give up after 5 failed starts in 2 minutes, about 50 seconds of retries.
+StartLimitIntervalSec=2min
+StartLimitBurst=5
+
+[Service]
+ExecStart=/usr/bin/kssh -agent
+# Cloud KMS may not be reachable yet right after login.
+Restart=on-failure
+RestartSec=10s
+# Exit status 2 is a usage or config error: a restart does not fix it.
+RestartPreventExitStatus=2
+
+[Install]
+WantedBy=default.target

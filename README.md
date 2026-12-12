@@ -5,9 +5,18 @@ It works as an SSH client or as ssh-agent.
 
 ## install
 
-    $ go install github.com/atotto/kssh@latest
+Download the deb package for your architecture (amd64, arm64 or armhf) from
+[Releases](https://github.com/atotto/kssh/releases) and install it:
 
-It needs Go 1.27 or later.
+    $ sudo apt install ./kssh_*_amd64.deb
+
+To keep the agent running as a systemd user service, install `kssh-agent` too (see [ssh-agent](#ssh-agent)):
+
+    $ sudo apt install ./kssh_*_amd64.deb ./kssh-agent_*_all.deb
+
+Or build it with Go 1.27 or later:
+
+    $ go install github.com/atotto/kssh@latest
 
 ## key
 
@@ -63,6 +72,14 @@ Or start the agent and set the environment variables in another shell:
 The agent runs in the foreground until SIGINT or SIGTERM.
 It listens on the socket given by `-a`, or `$XDG_RUNTIME_DIR/kssh-agent.sock`, or one in a temporary directory.
 A command always gets a socket in a new temporary directory.
+
+To keep the agent running, install the `kssh-agent` package, write the key in the config file,
+and enable the systemd user service:
+
+    $ systemctl --user enable --now kssh-agent
+
+Then use it from `ssh`, `scp` and `git` for some hosts with `IdentityAgent` in `~/.ssh/config`.
+See [service](service) for the service and examples of both config files.
 
 `ssh-add` works as with ssh-agent: `ssh-add -D` removes the Cloud KMS key from the agent until it restarts.
 

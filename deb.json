@@ -1,15 +1,14 @@
 {
   "name": "kssh",
-  "version": "0.1.0",
   "maintainer": "Ato Araki (@atotto)",
-  "description": "google cloud kms ssh tool",
+  "description": "SSH client and ssh-agent with a private key in Google Cloud KMS",
   "changelog-cmd": "git log --pretty='format:%cd %h %s %d [%an]' --date=iso --merges",
   "homepage": "https://github.com/atotto/kssh",
   "files": [
     {
       "from": "build/kssh",
-      "to": "/usr/local/bin/",
-      "base" : "build/",
+      "to": "/usr/bin/",
+      "base": "build/",
       "fperm": "0755"
     }
   ],
@@ -18,7 +17,9 @@
       "files": "*",
       "copyright": "Copyright (c) 2019 Ato Araki",
       "license": "MIT",
-      "file": ""
+      "file": "LICENSE"
     }
-  ]
+  ],
+  "section": "net",
+  "priority": "optional"
 }
