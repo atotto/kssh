@@ -36,7 +36,8 @@ kssh uses Application Default Credentials, such as `GOOGLE_APPLICATION_CREDENTIA
 
 Supported Cloud KMS algorithms:
 
-- EC_SIGN_P256_SHA256
+- EC_SIGN_P256_SHA256, EC_SIGN_P384_SHA384
+- EC_SIGN_ED25519
 - PQ_SIGN_ML_DSA_44, PQ_SIGN_ML_DSA_65, PQ_SIGN_ML_DSA_87 (post-quantum, see below)
 
 ## authorized_key

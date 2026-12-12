@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/mldsa"
 	"crypto/rand"
@@ -54,10 +55,18 @@ func (f *fakeKMS) AsymmetricSign(_ context.Context, req *kmspb.AsymmetricSignReq
 			return nil, errors.New("ML-DSA keys sign data, not a digest")
 		}
 		sig, err = key.Sign(rand.Reader, req.GetData(), nil)
+	case ed25519.PrivateKey:
+		if req.GetData() == nil {
+			return nil, errors.New("EC_SIGN_ED25519 keys sign data, not a digest")
+		}
+		sig = ed25519.Sign(key, req.GetData())
 	case *ecdsa.PrivateKey:
 		digest := req.GetDigest().GetSha256()
+		if key.Curve == elliptic.P384() {
+			digest = req.GetDigest().GetSha384()
+		}
 		if digest == nil {
-			return nil, errors.New("EC_SIGN_P256_SHA256 keys sign a SHA-256 digest")
+			return nil, errors.New("EC keys sign a digest of their hash")
 		}
 		sig, err = ecdsa.SignASN1(rand.Reader, key, digest)
 	default:
@@ -107,6 +116,15 @@ func TestKMSKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	p384Key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, edKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	for _, tt := range []struct {
 		name      string
 		key       crypto.Signer
@@ -114,6 +132,8 @@ func TestKMSKeys(t *testing.T) {
 		keyType   string
 	}{
 		{"EC_SIGN_P256_SHA256", ecKey, kmspb.CryptoKeyVersion_EC_SIGN_P256_SHA256, ssh.KeyAlgoECDSA256},
+		{"EC_SIGN_P384_SHA384", p384Key, kmspb.CryptoKeyVersion_EC_SIGN_P384_SHA384, ssh.KeyAlgoECDSA384},
+		{"EC_SIGN_ED25519", edKey, kmspb.CryptoKeyVersion_EC_SIGN_ED25519, ssh.KeyAlgoED25519},
 		{"PQ_SIGN_ML_DSA_65", newMLDSAKey(t), kmspb.CryptoKeyVersion_PQ_SIGN_ML_DSA_65, ssh.KeyAlgoMLDSA65},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
