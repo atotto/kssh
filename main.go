@@ -130,7 +130,7 @@ func main() {
 }
 
 func loadSigner(ctx context.Context, path string) (crypto.Signer, error) {
-	if strings.HasPrefix(path, "projects") {
+	if strings.HasPrefix(path, "projects/") {
 		var opts []option.ClientOption
 		// GOOGLE_APPLICATION_CREDENTIALS needs no option: the client reads it
 		// as Application Default Credentials.

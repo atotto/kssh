@@ -11,6 +11,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"net"
+	"os"
 	"testing"
 
 	"cloud.google.com/go/kms/apiv1/kmspb"
@@ -179,5 +180,20 @@ func TestParsePKCS8SignerReadsKeyTypes(t *testing.T) {
 				t.Errorf("key type = %s, want %s", got, tt.keyType)
 			}
 		})
+	}
+}
+
+func TestLoadSignerReadsFileNamedLikeProjects(t *testing.T) {
+	t.Chdir(t.TempDir())
+	der, err := x509.MarshalPKCS8PrivateKey(newECDSAKey(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("projects_key.pem", pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := loadSigner(context.Background(), "projects_key.pem"); err != nil {
+		t.Errorf("did not read the file as a local key: %v", err)
 	}
 }

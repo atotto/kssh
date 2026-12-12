@@ -29,7 +29,7 @@ or give it with `-i`, or write it in `~/.config/kssh/config` (`$XDG_CONFIG_HOME/
     key projects/[PROJECT_ID]/locations/[LOCATION]/keyRings/[KEY_RING]/cryptoKeys/[KEY]/cryptoKeyVersions/[VERSION]
 
 `-i` comes first, then `KSSH_KEY_PATH`, then the config file.
-A path that does not start with `projects` is read as a PKCS#8 PEM private key file.
+A path that does not start with `projects/` is read as a PKCS#8 PEM private key file.
 
 kssh uses Application Default Credentials, such as `GOOGLE_APPLICATION_CREDENTIALS`.
 `GCLOUD_SERVICE_KEY` can hold a service account key JSON instead.
