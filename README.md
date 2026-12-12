@@ -1,7 +1,10 @@
-# SSH client with Google Cloud KMS
+# kssh
 
-kssh logs in with a private key that stays in Google Cloud KMS.
-It works as an SSH client or as ssh-agent.
+SSH authentication without local private keys.
+
+kssh is an SSH client and ssh-agent that signs with a key in Google Cloud KMS.
+The private key never leaves KMS, and IAM controls who can sign.
+It works with standard OpenSSH servers and with tools that use ssh-agent, such as ssh and git.
 
 ## install
 
