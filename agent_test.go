@@ -132,8 +132,8 @@ func TestAgentSignsWithRSAKeyInRequestedAlgorithm(t *testing.T) {
 		flags agent.SignatureFlags
 		want  string
 	}{
-		{agent.SignatureFlagRsaSha256, ssh.SigAlgoRSASHA2256},
-		{agent.SignatureFlagRsaSha512, ssh.SigAlgoRSASHA2512},
+		{agent.SignatureFlagRsaSha256, ssh.KeyAlgoRSASHA256},
+		{agent.SignatureFlagRsaSha512, ssh.KeyAlgoRSASHA512},
 	} {
 		t.Run(tt.want, func(t *testing.T) {
 			sig, err := client.SignWithFlags(pub, data, tt.flags)

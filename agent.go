@@ -161,7 +161,7 @@ func serveAgent(ctx context.Context, l net.Listener, a agent.Agent) error {
 		}
 		go func() {
 			defer conn.Close()
-			if err := agent.ServeAgent(a, conn); err != nil && err != io.EOF {
+			if err := agent.ServeAgent(a, conn); err != io.EOF {
 				log.Printf("agent: %s", err)
 			}
 		}()
