@@ -22,9 +22,6 @@ import (
 	"google.golang.org/api/option"
 )
 
-// You can set key path `export KSSH_KEY_PATH=projects/[PROJECT_ID]/locations/[LOCATION]/keyRings/[KEY_RING]/cryptoKeys/[KEY]/cryptoKeyVersions/[VERSION]`
-var kmsKeyPath = os.Getenv("KSSH_KEY_PATH")
-
 var defaultUsername = func() string {
 	cu, _ := user.Current()
 	return cu.Username
@@ -41,7 +38,7 @@ var defaultKnownHosts = func() string {
 var (
 	username   = flag.String("l", defaultUsername, "Specifies the user to log in as on the remote machine.")
 	port       = flag.Int("p", 22, "Port to connect to on the remote host.")
-	key        = flag.String("i", kmsKeyPath, "Selects a Google Cloud KMS resource ID or a PKCS#8 private key file.")
+	key        = flag.String("i", "", "Selects a Google Cloud KMS resource ID or a PKCS#8 private key file. Defaults to KSSH_KEY_PATH, then key in the config file.")
 	knownHosts = flag.String("known_hosts", defaultKnownHosts, "Verifies the host key with this known_hosts file.")
 	pqKex      = flag.Bool("pq-kex", false, "Uses only post-quantum (hybrid) key exchange, and refuses servers without it.")
 
@@ -55,8 +52,19 @@ You can copy the public key to ~/.ssh/authorized_keys in your home directory on 
 func main() {
 	flag.Parse()
 
-	if *key == "" {
-		fmt.Println("Please set kms key")
+	configPath := defaultConfigPath()
+	cfg, err := readConfig(configPath)
+	if err != nil {
+		log.Printf("config: %s", err)
+		os.Exit(2)
+	}
+	path := keyPath(*key, os.Getenv("KSSH_KEY_PATH"), cfg)
+	if path == "" {
+		if configPath == "" {
+			log.Print("no key: give -i or set KSSH_KEY_PATH")
+		} else {
+			log.Printf("no key: give -i, set KSSH_KEY_PATH, or write \"key <Cloud KMS resource ID>\" in %s", configPath)
+		}
 		os.Exit(2)
 	}
 
@@ -64,7 +72,7 @@ func main() {
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
 	ctx, cancel := context.WithCancel(context.Background())
 
-	signer, err := loadSigner(ctx, *key)
+	signer, err := loadSigner(ctx, path)
 	if err != nil {
 		log.Printf("load key: %s", err)
 		os.Exit(1)
