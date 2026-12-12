@@ -2,14 +2,17 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
@@ -123,7 +126,7 @@ func TestDialLogsInToKnownHost(t *testing.T) {
 	srv := startServer(t, user.PublicKey(), []ssh.Signer{host}, nil)
 	knownHosts := writeKnownHosts(t, srv.addr, host.PublicKey())
 
-	conn, err := dial(user, "alice", srv.addr, knownHosts, false)
+	conn, err := dial(context.Background(), user, "alice", srv.addr, knownHosts, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +155,7 @@ func TestDialKeyExchange(t *testing.T) {
 			srv := startServer(t, user.PublicKey(), []ssh.Signer{host}, tt.serverKex)
 			knownHosts := writeKnownHosts(t, srv.addr, host.PublicKey())
 
-			conn, err := dial(user, "alice", srv.addr, knownHosts, tt.pqKex)
+			conn, err := dial(context.Background(), user, "alice", srv.addr, knownHosts, tt.pqKex)
 			if tt.wantErr != "" {
 				if err == nil {
 					conn.Close()
@@ -182,12 +185,72 @@ func TestDialKeyExchange(t *testing.T) {
 	}
 }
 
+// startSilentServer accepts TCP connections and never answers.
+func startSilentServer(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			t.Cleanup(func() { c.Close() })
+		}
+	}()
+	return l.Addr().String()
+}
+
+func TestDialStopsWhenCancelled(t *testing.T) {
+	user := newECDSASigner(t)
+	addr := startSilentServer(t)
+	knownHosts := writeKnownHosts(t, addr, newHostKey(t).PublicKey())
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(100*time.Millisecond, cancel)
+
+	start := time.Now()
+	_, err := dial(ctx, user, "alice", addr, knownHosts, false)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v, want context.Canceled", err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("dial took %v after cancel", d)
+	}
+}
+
+func TestDialGivesUpOnSilentServer(t *testing.T) {
+	old := handshakeTimeout
+	handshakeTimeout = 100 * time.Millisecond
+	t.Cleanup(func() { handshakeTimeout = old })
+	user := newECDSASigner(t)
+	addr := startSilentServer(t)
+	knownHosts := writeKnownHosts(t, addr, newHostKey(t).PublicKey())
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := dial(context.Background(), user, "alice", addr, knownHosts, false)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("connected to a server that does not speak SSH")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("dial did not give up")
+	}
+}
+
 func TestDialRefusesUnknownHost(t *testing.T) {
 	user := newECDSASigner(t)
 	srv := startServer(t, user.PublicKey(), []ssh.Signer{newHostKey(t)}, nil)
 	knownHosts := writeKnownHosts(t, srv.addr)
 
-	_, err := dial(user, "alice", srv.addr, knownHosts, false)
+	_, err := dial(context.Background(), user, "alice", srv.addr, knownHosts, false)
 	if err == nil {
 		t.Fatal("connected to a host that is not in known_hosts")
 	}
@@ -201,7 +264,7 @@ func TestDialRefusesChangedHostKey(t *testing.T) {
 	srv := startServer(t, user.PublicKey(), []ssh.Signer{newHostKey(t)}, nil)
 	knownHosts := writeKnownHosts(t, srv.addr, newHostKey(t).PublicKey())
 
-	if _, err := dial(user, "alice", srv.addr, knownHosts, false); err == nil {
+	if _, err := dial(context.Background(), user, "alice", srv.addr, knownHosts, false); err == nil {
 		t.Fatal("connected to a host whose key differs from known_hosts")
 	}
 }
@@ -226,7 +289,7 @@ func TestDialAsksForTheKnownHostKeyType(t *testing.T) {
 			srv := startServer(t, user.PublicKey(), hostKeys, nil)
 			knownHosts := writeKnownHosts(t, srv.addr, tt.known.PublicKey())
 
-			conn, err := dial(user, "alice", srv.addr, knownHosts, false)
+			conn, err := dial(context.Background(), user, "alice", srv.addr, knownHosts, false)
 			if err != nil {
 				t.Fatalf("server with several host keys was refused: %s", err)
 			}
@@ -242,7 +305,7 @@ func TestExitCodeFollowsSSH(t *testing.T) {
 	knownHosts := writeKnownHosts(t, srv.addr, host.PublicKey())
 
 	remote := func(cmd string) error {
-		conn, err := dial(user, "alice", srv.addr, knownHosts, false)
+		conn, err := dial(context.Background(), user, "alice", srv.addr, knownHosts, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -258,7 +321,7 @@ func TestExitCodeFollowsSSH(t *testing.T) {
 		}
 		return nil
 	}
-	_, dialErr := dial(user, "alice", srv.addr, writeKnownHosts(t, srv.addr), false)
+	_, dialErr := dial(context.Background(), user, "alice", srv.addr, writeKnownHosts(t, srv.addr), false)
 
 	for _, tt := range []struct {
 		name string

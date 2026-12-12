@@ -21,7 +21,7 @@ var pqKexAlgos = []string{ssh.KeyExchangeMLKEM768X25519}
 
 func run(ctx context.Context, signer ssh.Signer, user, host string, port int, knownHostsPath string, pqKex bool) error {
 	hostport := net.JoinHostPort(host, strconv.Itoa(port))
-	conn, err := dial(signer, user, hostport, knownHostsPath, pqKex)
+	conn, err := dial(ctx, signer, user, hostport, knownHostsPath, pqKex)
 	if err != nil {
 		return err
 	}
@@ -31,18 +31,21 @@ func run(ctx context.Context, signer ssh.Signer, user, host string, port int, kn
 		fmt.Fprintln(os.Stderr, w)
 	}
 
-	go func() {
-		<-ctx.Done()
-		conn.Close()
-	}()
-
+	defer context.AfterFunc(ctx, func() { conn.Close() })()
 	return shell(conn)
 }
+
+// Timeouts of dial. ssh.ClientConfig.Timeout covers only the TCP connection,
+// so the handshake and authentication have a deadline of their own.
+var (
+	connectTimeout   = 5 * time.Second
+	handshakeTimeout = 30 * time.Second
+)
 
 // dial connects to hostport and authenticates with signer.
 // The host key must be in the known_hosts file at knownHostsPath.
 // With pqKex, it uses only post-quantum key exchange algorithms.
-func dial(signer ssh.Signer, user, hostport, knownHostsPath string, pqKex bool) (*ssh.Client, error) {
+func dial(ctx context.Context, signer ssh.Signer, user, hostport, knownHostsPath string, pqKex bool) (*ssh.Client, error) {
 	hostKeyCallback, hostKeyAlgos, err := hostKeyConfig(knownHostsPath, hostport)
 	if err != nil {
 		return nil, err
@@ -53,7 +56,6 @@ func dial(signer ssh.Signer, user, hostport, knownHostsPath string, pqKex bool) 
 		Auth: []ssh.AuthMethod{
 			ssh.PublicKeys(signer),
 		},
-		Timeout:           5 * time.Second,
 		HostKeyCallback:   hostKeyCallback,
 		HostKeyAlgorithms: hostKeyAlgos,
 	}
@@ -61,7 +63,7 @@ func dial(signer ssh.Signer, user, hostport, knownHostsPath string, pqKex bool) 
 		config.KeyExchanges = pqKexAlgos
 	}
 
-	conn, err := ssh.Dial("tcp", hostport, config)
+	conn, err := handshake(ctx, hostport, config)
 	if err != nil {
 		var keyErr *knownhosts.KeyError
 		if errors.As(err, &keyErr) && len(keyErr.Want) == 0 {
@@ -71,9 +73,33 @@ func dial(signer ssh.Signer, user, hostport, knownHostsPath string, pqKex bool) 
 		if pqKex && errors.As(err, &negErr) && negErr.What == "key exchange" {
 			return nil, fmt.Errorf("cannot connect %v: the server does not support post-quantum key exchange: %v", hostport, err)
 		}
-		return nil, fmt.Errorf("cannot connect %v: %v", hostport, err)
+		return nil, fmt.Errorf("cannot connect %v: %w", hostport, err)
 	}
 	return conn, nil
+}
+
+// handshake connects to hostport, and stops when ctx is done or the
+// handshake takes longer than handshakeTimeout.
+func handshake(ctx context.Context, hostport string, config *ssh.ClientConfig) (*ssh.Client, error) {
+	d := net.Dialer{Timeout: connectTimeout}
+	nc, err := d.DialContext(ctx, "tcp", hostport)
+	if err != nil {
+		return nil, err
+	}
+	stop := context.AfterFunc(ctx, func() { nc.Close() })
+	defer stop()
+
+	nc.SetDeadline(time.Now().Add(handshakeTimeout))
+	c, chans, reqs, err := ssh.NewClientConn(nc, hostport, config)
+	if err != nil {
+		nc.Close()
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, err
+	}
+	nc.SetDeadline(time.Time{})
+	return ssh.NewClient(c, chans, reqs), nil
 }
 
 // kexWarning returns a warning when conn did not use a post-quantum key

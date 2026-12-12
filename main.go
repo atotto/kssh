@@ -68,10 +68,15 @@ func main() {
 		os.Exit(2)
 	}
 
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	// After the first signal, the default action is back: a second one
+	// kills kssh even if something does not stop on ctx.
+	go func() {
+		<-ctx.Done()
+		stop()
+	}()
 
+	// cloudkms does not take ctx here, but gives up within 10 seconds.
 	signer, err := loadSigner(ctx, path)
 	if err != nil {
 		log.Printf("load key: %s", err)
@@ -90,10 +95,6 @@ func main() {
 	}
 
 	if *agentMode {
-		go func() {
-			<-sig
-			cancel()
-		}()
 		code, err := runAgent(ctx, signer, *agentSocket, flag.Args(), os.Stdout)
 		if err != nil {
 			log.Printf("agent: %s", err)
@@ -113,18 +114,8 @@ func main() {
 		hostname = ss[1]
 	}
 
-	done := make(chan error, 1)
-	go func() {
-		done <- run(ctx, s, *username, hostname, *port, *knownHosts, *pqKex)
-	}()
-
-	// Wait for run to return even on a signal, so that it restores the terminal.
-	select {
-	case <-sig:
-		cancel()
-		err = <-done
-	case err = <-done:
-	}
+	// run returns soon after a signal, and restores the terminal.
+	err = run(ctx, s, *username, hostname, *port, *knownHosts, *pqKex)
 
 	code := exitCode(err)
 	var exitErr *ssh.ExitError
