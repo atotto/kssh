@@ -6,6 +6,16 @@ kssh is an SSH client and ssh-agent that signs with a key in Google Cloud KMS.
 The private key never leaves KMS, and IAM controls who can sign.
 It works with standard OpenSSH servers and with tools that use ssh-agent, such as ssh and git.
 
+## how it works
+
+![Conventional SSH](docs/images/conventional-ssh.svg)
+
+![KMS-backed SSH](docs/images/kms-backed-ssh.svg)
+
+Only signing operations are delegated to KMS,
+while the standard SSH authentication protocol
+remains unchanged.
+
 ## install
 
 Download the deb package for your architecture (amd64, arm64 or armhf) from

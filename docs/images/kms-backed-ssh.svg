@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="470" viewBox="0 0 760 470" role="img" aria-labelledby="title desc">
+  <title id="title">SSH authentication with kssh</title>
+  <desc id="desc">The private key stays in Google Cloud KMS. The kssh agent sends signing requests authorized by IAM and returns signatures to the SSH client. The server verifies the signature using authorized_keys.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#526579"/></marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#11744D"/></marker>
+  </defs>
+  <rect x="1" y="1" width="758" height="468" rx="13" fill="white" stroke="#DCE3EA"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="15" fill="#182635">
+    <text x="28" y="33" text-anchor="start" font-size="21" font-weight="600" fill="#182635">SSH authentication with kssh</text>
+    <rect x="28" y="53" width="320" height="128" rx="9" fill="#EAF6EF" stroke="#69A88B" stroke-width="1.5"/>
+    <text x="188" y="80" text-anchor="middle" font-size="17" font-weight="600" fill="#11744D">Google Cloud KMS</text>
+    <rect x="49" y="96" width="278" height="65" rx="7" fill="#D7EFE1" stroke="#69A88B" stroke-width="1.5"/>
+    <text x="188" y="122" text-anchor="middle" font-size="16" font-weight="600" fill="#11744D">Non-exportable private key</text>
+    <text x="188" y="143" text-anchor="middle" font-size="13" font-weight="400" fill="#11744D">Remote signing</text>
+    <rect x="500" y="72" width="232" height="90" rx="9" fill="#F4F8F5" stroke="#69A88B" stroke-width="1.5"/>
+    <text x="616" y="99" text-anchor="middle" font-size="16" font-weight="600" fill="#11744D">IAM / Cloud Audit Logs</text>
+    <text x="616" y="122" text-anchor="middle" font-size="13" font-weight="400" fill="#526579">Access control</text>
+    <text x="616" y="141" text-anchor="middle" font-size="13" font-weight="400" fill="#526579">Audit logging*</text>
+    <path d="M 348 117 H 500" fill="none" stroke="#11744D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 4"/>
+    <rect x="28" y="254" width="320" height="173" rx="9" fill="#FAFBFC" stroke="#AAB8C6" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="42" y="281" text-anchor="start" font-size="15" font-weight="600" fill="#526579">Client machine</text>
+    <rect x="49" y="293" width="278" height="48" rx="7" fill="#EAF6EF" stroke="#69A88B" stroke-width="1.5"/>
+    <text x="188" y="323" text-anchor="middle" font-size="17" font-weight="600" fill="#11744D">kssh agent</text>
+    <path d="M 175 293 V 183" fill="none" stroke="#11744D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
+    <path d="M 250 181 V 291" fill="none" stroke="#11744D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
+    <text x="163" y="222" text-anchor="end" font-size="14" font-weight="500" fill="#11744D">Sign request</text>
+    <text x="262" y="222" text-anchor="start" font-size="14" font-weight="500" fill="#11744D">Signature</text>
+    <path d="M 160 341 V 365" fill="none" stroke="#526579" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M 216 367 V 343" fill="none" stroke="#526579" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <text x="231" y="359" text-anchor="start" font-size="12" font-weight="400" fill="#526579">Agent protocol</text>
+    <rect x="49" y="367" width="278" height="48" rx="7" fill="#F2F5F8" stroke="#AAB8C6" stroke-width="1.5"/>
+    <text x="188" y="397" text-anchor="middle" font-size="17" font-weight="600" fill="#182635">SSH client</text>
+    <rect x="500" y="346" width="232" height="90" rx="9" fill="#F2F5F8" stroke="#AAB8C6" stroke-width="1.5"/>
+    <text x="616" y="375" text-anchor="middle" font-size="17" font-weight="600" fill="#182635">SSH server</text>
+    <text x="616" y="396" text-anchor="middle" font-size="13" font-weight="400" fill="#526579">Verifies signature using</text>
+    <text x="616" y="416" text-anchor="middle" font-size="14" font-weight="500" fill="#182635">authorized_keys</text>
+    <path d="M 327 391 H 497" fill="none" stroke="#526579" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <text x="413" y="372" text-anchor="middle" font-size="12" font-weight="500" fill="#526579">SSH authentication</text>
+    <text x="732" y="457" text-anchor="end" font-size="11" font-weight="400" fill="#526579">* Data Access audit logs must be enabled.</text>
+  </g>
+</svg>
