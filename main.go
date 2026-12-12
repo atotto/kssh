@@ -23,8 +23,10 @@ import (
 )
 
 var defaultUsername = func() string {
-	cu, _ := user.Current()
-	return cu.Username
+	if cu, err := user.Current(); err == nil {
+		return cu.Username
+	}
+	return os.Getenv("USER")
 }()
 
 var defaultKnownHosts = func() string {
