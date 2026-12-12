@@ -33,19 +33,16 @@ Or build it with Go 1.27 or later:
 
 ## key
 
-Set the Google Cloud KMS resource ID:
-
-    $ export KSSH_KEY_PATH=projects/[PROJECT_ID]/locations/[LOCATION]/keyRings/[KEY_RING]/cryptoKeys/[KEY]/cryptoKeyVersions/[VERSION]
-
-or give it with `-i`, or write it in `~/.config/kssh/config` (`$XDG_CONFIG_HOME/kssh/config`):
+Write the Google Cloud KMS resource ID in `~/.config/kssh/config` (`$XDG_CONFIG_HOME/kssh/config`):
 
     key projects/[PROJECT_ID]/locations/[LOCATION]/keyRings/[KEY_RING]/cryptoKeys/[KEY]/cryptoKeyVersions/[VERSION]
 
-`-i` comes first, then `KSSH_KEY_PATH`, then the config file.
+`KSSH_KEY_PATH` overrides the config file, and `-i` overrides both.
 A path that does not start with `projects/` is read as a PKCS#8 PEM private key file.
 
 kssh uses Application Default Credentials, such as `GOOGLE_APPLICATION_CREDENTIALS`.
 `GCLOUD_SERVICE_KEY` can hold a service account key JSON instead.
+The account needs `roles/cloudkms.signerVerifier` on the key.
 
 Supported Cloud KMS algorithms:
 
@@ -112,7 +109,8 @@ kssh does not support the destination constraints of `ssh-add -h`, nor confirmat
 
   With ssh-agent, the key exchange is done by ssh, not by kssh.
 - Signature: ML-DSA keys are used as `ssh-mldsa-44`, `ssh-mldsa-65` and `ssh-mldsa-87` of [draft-sfluhrer-ssh-mldsa](https://datatracker.ietf.org/doc/html/draft-sfluhrer-ssh-mldsa).
-  OpenSSH releases do not support them yet, so they work only with servers that implement the draft, such as ones built with golang.org/x/crypto/ssh.
+  OpenSSH does not support them: it uses composite keys such as `ssh-mldsa44-ed25519` instead, which kssh does not support yet.
+  ML-DSA keys work only with servers that implement the draft, such as ones built with golang.org/x/crypto/ssh.
 
 ## usage
 
